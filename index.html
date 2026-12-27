@@ -1,0 +1,158 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Mini Quest MR</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#050816;color:white;font-family:Arial}
+#camera{position:fixed;width:100%;height:100%;object-fit:cover}
+#world{position:fixed;inset:0;width:100%;height:100%;z-index:1}
+#panel{
+position:fixed;z-index:3;bottom:20px;left:50%;
+transform:translateX(-50%);width:92%;max-width:420px;
+padding:17px;background:#101a2cdd;
+border:1px solid #00cfff;border-radius:20px;
+text-align:center;backdrop-filter:blur(12px)
+}
+h2{margin:0 0 12px;color:#00d9ff}
+button{
+border:1px solid #00d9ff;background:#073b65;color:white;
+padding:12px;border-radius:12px;margin:4px;font-size:14px
+}
+#status{position:fixed;top:15px;left:15px;z-index:3;
+background:#101a2ccc;padding:10px;border-radius:10px}
+#start{position:fixed;inset:0;z-index:5;background:#080d20;
+display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:25px}
+</style>
+</head>
+<body>
+
+<video id="camera" autoplay muted playsinline></video>
+<canvas id="world"></canvas>
+
+<div id="status">MINI QUEST MR 0.2</div>
+
+<div id="start">
+<h1>MINI QUEST MR</h1>
+<p>Seu mundo real com objetos virtuais.</p>
+<button id="enter">ATIVAR REALIDADE MISTA</button>
+<p id="message">Permita o acesso à câmera.</p>
+</div>
+
+<div id="panel">
+<h2>MINI QUEST MR</h2>
+<button id="add">＋ ADICIONAR CUBO</button>
+<button id="remove">REMOVER CUBO</button>
+<button id="switch">TROCAR CÂMERA</button>
+<p>Toque na tela para posicionar um cubo.</p>
+</div>
+
+<script type="importmap">
+{
+"imports":{
+"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+}
+}
+</script>
+
+<script type="module">
+import * as THREE from "three";
+
+const video=document.querySelector("#camera");
+const canvas=document.querySelector("#world");
+const message=document.querySelector("#message");
+
+let facing="environment";
+let stream=null;
+let cubes=[];
+
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,100);
+camera.position.set(0,0,5);
+
+const renderer=new THREE.WebGLRenderer({
+canvas,alpha:true,antialias:true
+});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+
+scene.add(new THREE.AmbientLight(0xffffff,2));
+
+function createCube(x=0,y=0){
+const cube=new THREE.Mesh(
+new THREE.BoxGeometry(.55,.55,.55),
+new THREE.MeshStandardMaterial({
+color:new THREE.Color().setHSL(Math.random(),.9,.6),
+metalness:.3,roughness:.25
+})
+);
+cube.position.set(x,y,0);
+scene.add(cube);
+cubes.push(cube);
+}
+
+async function startCamera(){
+try{
+if(stream) stream.getTracks().forEach(t=>t.stop());
+
+stream=await navigator.mediaDevices.getUserMedia({
+video:{facingMode:facing},audio:false
+});
+
+video.srcObject=stream;
+await video.play();
+
+document.querySelector("#start").style.display="none";
+}catch(e){
+message.textContent="Não foi possível abrir a câmera: "+e.message;
+}
+}
+
+document.querySelector("#enter").onclick=startCamera;
+
+document.querySelector("#add").onclick=()=>{
+createCube((Math.random()-.5)*2,(Math.random()-.5)*2);
+};
+
+document.querySelector("#remove").onclick=()=>{
+const cube=cubes.pop();
+if(cube)scene.remove(cube);
+};
+
+document.querySelector("#switch").onclick=async()=>{
+facing=facing==="environment"?"user":"environment";
+await startCamera();
+};
+
+canvas.addEventListener("pointerdown",e=>{
+if(e.target!==canvas)return;
+const x=(e.clientX/innerWidth)*2-1;
+const y=-(e.clientY/innerHeight)*2+1;
+const pos=new THREE.Vector3(x,y,.5).unproject(camera);
+const dir=pos.sub(camera.position).normalize();
+const distance=-camera.position.z/dir.z;
+const point=camera.position.clone().add(dir.multiplyScalar(distance));
+createCube(point.x,point.y);
+});
+
+function animate(){
+requestAnimationFrame(animate);
+cubes.forEach(c=>{
+c.rotation.x+=.005;
+c.rotation.y+=.01;
+});
+renderer.render(scene,camera);
+}
+animate();
+
+window.addEventListener("resize",()=>{
+camera.aspect=innerWidth/innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
